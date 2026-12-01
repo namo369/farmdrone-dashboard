@@ -1,0 +1,14 @@
+[Unit]
+Description=FarmDrone dashboard agent (telemetry + Pi health + stream health)
+After=network.target farmdrone-stream.service
+Wants=farmdrone-stream.service
+
+[Service]
+Type=simple
+User=namox
+ExecStart=/home/namox/mavenv/bin/python /home/namox/farmdrone-dashboard/pi-agent/dashboard_agent.py --mediamtx-host 100.105.209.81
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

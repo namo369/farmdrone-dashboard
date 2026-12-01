@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FarmDrone — Surveillance Dashboard</title>
+<link rel="stylesheet" href="styles.css">
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>FarmDrone <span>Surveillance Dashboard</span></h1>
+    <p class="sub">S500 &middot; Pixhawk &middot; Raspberry Pi &middot; MediaMTX &middot; Tailscale</p>
+  </div>
+  <div class="top-right">
+    <span id="statusPill" class="pill demo">DEMO</span>
+    <span id="clock" class="clock">--:--:--</span>
+    <button id="modeBtn" class="btn">Switch to Live</button>
+  </div>
+</header>
+
+<main>
+  <section class="card video-card">
+    <div class="card-head">
+      <h2>Live video — <code>live/stream</code></h2>
+      <span id="videoState" class="muted">Demo feed — no camera connected</span>
+    </div>
+    <div class="video-wrap">
+      <video id="video" controls muted playsinline></video>
+      <div id="videoOverlay" class="video-overlay">DEMO — simulated feed<br><small>Switch to Live to connect to MediaMTX</small></div>
+    </div>
+    <div class="video-foot">
+      <span>FPS <b id="fpsVal">—</b></span>
+      <span>Bitrate <b id="bitrateVal">—</b></span>
+      <span>Resolution <b id="resVal">—</b></span>
+      <span>Uptime <b id="uptimeVal">—</b></span>
+      <span>Drops <b id="dropsVal">0</b></span>
+      <button id="snapBtn" class="btn small">Snapshot</button>
+      <a id="webrtcLink" class="btn small" target="_blank" rel="noopener">Open WebRTC</a>
+      <a id="hlsLink" class="btn small" target="_blank" rel="noopener">Open HLS</a>
+    </div>
+    <p id="encodeWarn" class="warn hidden">⚠ Encoder is behind real-time (fps &lt; 5 or speed &lt; 0.5×). This is what caused the RTMP <code>i/o timeout</code> drops on 2026-11-30 — use hardware H264 / lower resolution, see README.</p>
+    <p class="muted small">Last known encode (2026-11-30 13:18, labelled — not live): 2.5 fps, 1883.7 kbit/s, speed 0.126×. Drops that day: i/o timeout 13:11, 13:13, 13:18 + Broken pipe 13:18:23. HLS “closed: inactive” is a normal viewer-close, not an error.</p>
+  </section>
+
+  <section class="card">
+    <h2>Stream health</h2>
+    <div class="grid">
+      <div class="stat"><label>Publishing</label><b id="pubVal">—</b></div>
+      <div class="stat"><label>MediaMTX</label><b id="mtxVal">—</b></div>
+      <div class="stat"><label>ffmpeg PID</label><b id="ffmpegPid">—</b></div>
+      <div class="stat"><label>ffmpeg CPU</label><b id="ffmpegCpu">—</b></div>
+      <div class="stat"><label>Encode speed</label><b id="encSpeed">—</b></div>
+      <div class="stat"><label>Last frame</label><b id="lastFrame">—</b></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Drone telemetry <span class="muted small">via Pi → MAVLink (MAVProxy UDP)</span></h2>
+    <div class="grid">
+      <div class="stat"><label>Armed</label><b id="armedVal">—</b></div>
+      <div class="stat"><label>Flight mode</label><b id="modeVal">—</b></div>
+      <div class="stat"><label>Battery</label><b id="battVal">—</b><div class="bar"><i id="battBar"></i></div></div>
+      <div class="stat"><label>Voltage</label><b id="voltVal">—</b></div>
+      <div class="stat"><label>GPS</label><b id="gpsVal">—</b></div>
+      <div class="stat"><label>Altitude (rel)</label><b id="altVal">—</b></div>
+      <div class="stat"><label>Ground speed</label><b id="speedVal">—</b></div>
+      <div class="stat"><label>Heading</label><b id="headVal">—</b></div>
+      <div class="stat"><label>Position</label><b id="posVal">—</b></div>
+      <div class="stat"><label>Heartbeat age</label><b id="hbVal">—</b></div>
+    </div>
+    <div class="charts">
+      <div><label>Battery % — last 2 min</label><canvas id="battChart" width="520" height="80"></canvas></div>
+      <div><label>Altitude (m) — last 2 min</label><canvas id="altChart" width="520" height="80"></canvas></div>
+    </div>
+    <p class="muted small">Telemetry is empty until the Pi↔Pixhawk MAVLink link is verified (run <code>test_link.py</code> in <code>drone_pi_companion/</code> first). The agent never invents telemetry — no heartbeat means blank fields, not fake numbers.</p>
+  </section>
+
+  <section class="card">
+    <h2>Pi health</h2>
+    <div class="grid">
+      <div class="stat"><label>CPU</label><b id="piCpu">—</b><div class="bar"><i id="piCpuBar"></i></div></div>
+      <div class="stat"><label>Temp</label><b id="piTemp">—</b></div>
+      <div class="stat"><label>RAM</label><b id="piMem">—</b></div>
+      <div class="stat"><label>Disk</label><b id="piDisk">—</b></div>
+      <div class="stat"><label>Load (1m)</label><b id="piLoad">—</b></div>
+      <div class="stat"><label>Stream service</label><b id="svcVal">—</b></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Events</h2>
+    <ul id="eventLog" class="events"><li class="muted">No events yet.</li></ul>
+  </section>
+
+  <section class="card">
+    <h2>Connection settings</h2>
+    <p class="muted">Saved in this browser only. Defaults are your current setup from 2026-11-30.</p>
+    <div class="form">
+      <label>MediaMTX host (Tailscale IP of Rugved's laptop)
+        <input id="cfgMtx" value="100.105.209.81">
+      </label>
+      <label>Pi dashboard agent URL
+        <input id="cfgAgent" value="http://100.113.238.27:8080/api/status">
+      </label>
+      <label>Stream path
+        <input id="cfgPath" value="live/stream">
+      </label>
+      <div class="row">
+        <button id="saveCfg" class="btn">Save &amp; reconnect</button>
+        <button id="testBtn" class="btn">Test connection</button>
+        <span id="testResult" class="muted"></span>
+      </div>
+      <p class="muted small">Live mode needs the Pi agent running (see README — one script + one systemd service). Without it, the dashboard shows OFFLINE and stays in Demo. The video player talks directly to MediaMTX HLS on port 8888; the agent is what supplies telemetry + Pi health + stream health. Only works on Tailscale, while MediaMTX is running — a public link cannot reach these IPs.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="muted small">FarmDrone Dashboard · S500 / Pixhawk / Pi companion · Props off for all bench work. Demo data is clearly badged and never presented as a real flight.</footer>
+<script src="app.js"></script>
+</body>
+</html>
